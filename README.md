@@ -1,23 +1,27 @@
 # OceanPulse API
 
-REST API and authenticated WebSocket service for the OceanPulse mobile app, built with Node.js, Express 5, MongoDB/Mongoose, and JWT authentication.
+[API readiness](https://oceanpulse-api.onrender.com/api/v1/health/ready) · [Mobile app](https://github.com/dinukaly/oceanpulse-mobile) · [Station dashboard](https://ocean-pulse-coastguard-web.vercel.app) · [Dashboard source](https://github.com/dinukaly/OceanPulse-Coastguard-Web)
+
+OceanPulse serves the Android app and Coast Guard dashboard through an Express 5 REST API and authenticated WebSockets. The hosted service runs on Render with MongoDB Atlas. Its base URL is `https://oceanpulse-api.onrender.com/api/v1/`.
 
 ## Features
 
-- Account registration, email verification, sign-in, and password reset through SendGrid.
+- Account registration, email verification, sign-in, and password reset through Resend or SendGrid.
 - Profile management with version checks and a paginated user directory.
 - Direct messaging with retry protection, read receipts, unread counts, and WebSocket events.
 - Current weather from OpenWeather and hourly wave forecasts from Open-Meteo.
 - SOS location records with duplicate prevention and receipt lookup.
 - Text-only community posts, likes, and comments.
 
-SOS requests are stored in the database only. The API does not notify emergency responders or dispatch rescue services.
+A receipt confirms storage of an SOS location. Authorized station users can review alerts, acknowledge them, add notes and record outcomes. Recording a dispatch does not send a rescue unit.
 
 ## Getting started
 
 Install Node.js, npm, and a running MongoDB instance, then run:
 
 ```sh
+git clone https://github.com/dinukaly/oceanpulse-api.git
+cd oceanpulse-api
 npm ci
 ```
 
@@ -37,6 +41,8 @@ The default API root is `http://localhost:3000/api/v1`. The server starts listen
 | `MONGODB_URI` | MongoDB connection string. Defaults to `mongodb://127.0.0.1:27017/oceanpulse_db` in development; required in production. |
 | `HOST` / `PORT` | Listening address and port; defaults to `0.0.0.0:3000`. |
 | `NODE_ENV` | `development`, `test`, or `production`; defaults to `development`. |
+| `EMAIL_PROVIDER` | Select `resend` or `sendgrid` (default). |
+| `RESEND_API_KEY` / `RESEND_FROM_EMAIL` | Resend credentials and verified sender. Set both when using Resend. |
 | `SENDGRID_API_KEY` | SendGrid key for account verification and password-reset emails. |
 | `SENDGRID_FROM_EMAIL` | Verified SendGrid sender address. Configure with the SendGrid key to enable email delivery. |
 | `WEATHER_API_KEY` | OpenWeather API key. Weather requests return 503 when it is missing. |
@@ -44,7 +50,16 @@ The default API root is `http://localhost:3000/api/v1`. The server starts listen
 | `TRUST_PROXY` | Defaults to `false`; accepts trusted proxy IPs/CIDRs or `loopback`. |
 | `LOG_LEVEL` | `silent`, `error`, `warn`, or `info`; defaults to `info` outside tests. |
 
-See `.env.example` for database timeout, readiness, and shutdown settings. Keep credentials out of source control. Email verification and reset require configured SendGrid delivery; other services can run without it.
+See `.env.example` for database timeout, readiness, and shutdown settings. Keep credentials out of source control. Email verification and reset require a configured email provider.
+
+## Deploy on Render
+
+Use a Node web service with `npm ci --omit=dev` as the build command, `npm start` as the start command and `/api/v1/health/ready` as the health check. Render supplies `PORT`.
+
+- Set `NODE_ENV=production`, a private signing secret and an Atlas URI that includes the database name. Allow the service’s outbound IP ranges in Atlas.
+- Include the API and dashboard origins in `CORS_ALLOWED_ORIGINS`, separated by commas, without paths or trailing slashes.
+- Leave `DEV_SEED_COASTGUARD` and `DEV_LOG_VERIFICATION_CODES` unset or set both to `false`. Provision station accounts separately.
+- Check [liveness](https://oceanpulse-api.onrender.com/api/v1/health/live) for the process and [readiness](https://oceanpulse-api.onrender.com/api/v1/health/ready) for database availability.
 
 ## API routes
 
@@ -57,6 +72,7 @@ All paths below are relative to `/api/v1`.
 | `/weatherLogs` | Current weather lookup. |
 | `/riskPredictions` | Hourly wave-height forecasts; no safety rating is calculated. |
 | `/sosAlerts` | Record an SOS request and retrieve the authenticated user's receipts. |
+| `/sosAlerts/responder` | Station-only alert list, details, status changes, notes and statistics. Requires the `coastguard` role. |
 | `/communityAlerts` | Text posts, likes, and comments. |
 | `/boatLocations` | Own-location read/write; nearby discovery is disabled. |
 
